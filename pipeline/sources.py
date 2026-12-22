@@ -84,22 +84,14 @@ def zcta(): u, b = first([f"{C}/geo/docs/maps-data/data/gazetteer/{y}_Gazetteer/
 @source("Census business counts by ZIP")
 def business():
     u, b = first([f"{C}/programs-surveys/cbp/datasets/{y}/zbp{y % 100}detail.zip" for y in range(pd.Timestamp.now().year, 2020, -1)], days=200); d = csv(unzip(b), dtype={"zip": str, "naics": str}, encoding="latin-1"); d.columns = [c.lower() for c in d.columns]; d["zip"] = d.zip.str.zfill(5); d["naics"] = d.naics.str.strip().str.strip("/-"); return d[d.naics.str.len() == 6]
-LAND = {"K2561": "golf", "K2361": "mall", "K1231": "hospital", **{f"K218{i}": "park" for i in range(10)}}; ST = [f"{i:02d}" for i in range(1, 57) if i not in (3, 7, 14, 43, 52)]
-@source("Places nearby (Census landmarks)")
+BLS = {"golf": ["713910"], "hospital": ["622110"], "bigstore": ["455110", "455211"]}
+@source("Golf, hospitals and big stores by county (BLS)")
 def places():
-    """Golf courses, shopping centers, hospitals and parks from the Census Bureau's landmark maps, one point each."""
-    import shapefile, itertools; rows = []; year = None
-    for y in range(pd.Timestamp.now().year, 2022, -1):
-        try: fetch(f"{C}/geo/tiger/TIGER{y}/AREALM/tl_{y}_12_arealm.zip", days=300); year = y; break
-        except IOError: pass
-    for s, k in itertools.product(ST, ("AREALM", "POINTLM")):
-        z = zipfile.ZipFile(io.BytesIO(fetch(f"{C}/geo/tiger/TIGER{year}/{k}/tl_{year}_{s}_{k.lower()}.zip", days=300))); part = {e: io.BytesIO(z.read(next(n for n in z.namelist() if n.endswith("." + e)))) for e in ("dbf", "shp")}
-        r = shapefile.Reader(dbf=part["dbf"], encoding="latin-1") if k == "AREALM" else shapefile.Reader(**part, encoding="latin-1"); f = [x[0] for x in r.fields if x[0] != "DeletionFlag"]
-        for i, rec in enumerate(r.iterRecords()):
-            d = dict(zip(f, rec)); t = LAND.get(d["MTFCC"])
-            if not t or (t == "park" and not (d.get("FULLNAME") or "").strip()): continue
-            la, lo = (float(d["INTPTLAT"]), float(d["INTPTLON"])) if k == "AREALM" else r.shape(i).points[0][::-1]; rows.append((la, lo, t, (d.get("FULLNAME") or "").strip()))
-    d = pd.DataFrame(rows, columns=["lat", "lon", "kind", "name"]); d["g"] = d.lat.round(2).astype(str) + d.lon.round(2).astype(str) + d.kind + d.name.str.lower(); d = d.drop_duplicates("g"); print("   ", year, d.kind.value_counts().to_dict()); return d[["lat", "lon", "kind"]].reset_index(drop=True)
+    """How many golf courses, general hospitals and department or warehouse stores each county has. BLS counts every employer, so small numbers aren't hidden."""
+    out = {}
+    for k, codes in BLS.items():
+        for c in codes: _, b = first([f"https://data.bls.gov/cew/data/api/{y}/a/industry/{c}.csv" for y in range(pd.Timestamp.now().year, 2021, -1)], days=60); d = csv(b, dtype={"area_fips": str}); d = d[d.agglvl_code == 78]; n = d.groupby("area_fips").annual_avg_estabs.sum(); out[k] = n.add(out[k], fill_value=0) if k in out else n
+    return pd.DataFrame(out).fillna(0)
 def edge(kind):                                                            # school locations from the National Center for Education Statistics
     u, b = first([f"https://nces.ed.gov/programs/edge/data/EDGE_GEOCODE_{kind}_{y % 100}{(y + 1) % 100}.zip" for y in range(pd.Timestamp.now().year, 2021, -1)], days=300); z = zipfile.ZipFile(io.BytesIO(b)); names = [i for i in z.namelist() if re.search(r"\.(xlsx|csv|txt)$", i, re.I)]; print("    ", u[-40:], z.namelist()[:12])
     for n in sorted(names, key=lambda i: -z.getinfo(i).file_size):

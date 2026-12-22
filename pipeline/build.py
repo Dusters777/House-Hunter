@@ -84,9 +84,10 @@ def main():
         for n, codes in AMEN.items(): e = est_n[b.naics.isin(codes)].groupby(b.zip[b.naics.isin(codes)]).sum().reindex(g.index).fillna(0).to_numpy(); near_n[n] = np.where(ok, [int(e[i].sum()) for i in lists], 0)
     sc = load("schools")
     if sc is not None: near_n["schools"] = np.where(ok, cKDTree(F.xyz(sc.LAT.to_numpy(float), sc.LON.to_numpy(float))).query_ball_point(me, F.chord(5), return_length=True), 0)
-    pl, col = load("places"), load("colleges"); spots = {} if pl is None else {k: pl[pl.kind == k][["lat", "lon"]].to_numpy(float) for k in ("golf", "park", "mall", "hospital")}
-    if col is not None: spots["college"] = col[["LAT", "LON"]].to_numpy(float)
-    for k, q in spots.items(): near_n[k] = np.where(ok, cKDTree(F.xyz(q[:, 0], q[:, 1])).query_ball_point(me, F.chord(10), return_length=True), 0)
+    pl, col = load("places"), load("colleges")
+    if col is not None: near_n["college"] = np.where(ok, cKDTree(F.xyz(col.LAT.to_numpy(float), col.LON.to_numpy(float))).query_ball_point(me, F.chord(10), return_length=True), 0)
+    if pl is not None:
+        for k in pl: near_n[k] = np.nan_to_num(pl[k].reindex(fips).to_numpy(float))      # whole county
     if near_n: life = np.nanmean(np.column_stack([pct(np.log1p(x)) for x in near_n.values()]), 1)
     # ---- outlook: the tested rule
     rule = F.Rule(V, M, fips, near, Q, RM); out = rule.score(len(M) - 1); back = F.test(rule, st); print("  past tests", back["average"]); zf = load("zillow_forecast")
