@@ -75,7 +75,7 @@ ACSY = {}
 def acs():
     """Median rent, value, income, property tax, home insurance, rooms and age by ZIP area and county."""
     now = pd.Timestamp.now().year; out = None
-    for t in ("b25103", "b25077", "b25064", "b25031", "b19013", "b25141", "b01003", "b25035", "b25018"):
+    for t in ("b25103", "b25077", "b25064", "b25031", "b19013", "b25141", "b01003", "b25035", "b25018", "b25003", "b25004"):
         u, b = first([f"{C}/programs-surveys/acs/summary_file/{y}/table-based-SF/data/5YRData/acsdt5y{y}-{t}.dat" for y in range(now, now - 4, -1)], days=90); ACSY[t] = int(re.search(r"5y(\d{4})", u)[1])
         d = csv(b, sep="|"); d = d[d.GEO_ID.str.startswith(("860", "050", "040", "010"))]; d = d.set_index("GEO_ID"); d = d[[c for c in d.columns if "_E" in c]].apply(pd.to_numeric, errors="coerce"); d = d.where(d > -1e6); out = d if out is None else out.join(d, how="outer")
     return out
@@ -84,10 +84,30 @@ def zcta(): u, b = first([f"{C}/geo/docs/maps-data/data/gazetteer/{y}_Gazetteer/
 @source("Census business counts by ZIP")
 def business():
     u, b = first([f"{C}/programs-surveys/cbp/datasets/{y}/zbp{y % 100}detail.zip" for y in range(pd.Timestamp.now().year, 2020, -1)], days=200); d = csv(unzip(b), dtype={"zip": str, "naics": str}, encoding="latin-1"); d.columns = [c.lower() for c in d.columns]; d["zip"] = d.zip.str.zfill(5); d["naics"] = d.naics.str.strip().str.strip("/-"); return d[d.naics.str.len() == 6]
+OSM = {"golf": '["leisure"="golf_course"]', "mall": '["shop"="mall"]', "college": '["amenity"~"^(college|university)$"]', "hospital": '["amenity"="hospital"]', "park": '["leisure"="park"]["name"]'}
+@source("Places nearby (OpenStreetMap)")
+def places():
+    """Where golf courses, malls, colleges, hospitals and named parks are. Asked for once every couple of months, to go easy on the volunteers' servers."""
+    rows = []
+    for k, q in OSM.items():
+        f = CACHE / f"osm_{k}.csv"
+        if not (f.exists() and time.time() - f.stat().st_mtime < 60 * 86400):
+            body = f'[out:csv(::lat,::lon;false)][timeout:600][maxsize:1073741824];area["ISO3166-1"="US"][admin_level=2]->.us;nwr{q}(area.us);out center qt;'
+            for host in ("https://overpass-api.de/api/interpreter", "https://overpass.private.coffee/api/interpreter"):
+                try:
+                    r = requests.post(host, data={"data": body}, headers=UA, timeout=700)
+                    if r.status_code == 200 and r.text.count("\n") > 1000: f.write_text(r.text); break
+                    print("   ", k, host, r.status_code, r.text[:120].replace("\n", " "))
+                except requests.RequestException as e: print("   ", k, host, repr(e)[:120])
+                time.sleep(20)
+            time.sleep(8)
+        if f.exists(): d = pd.read_csv(f, sep="\t", header=None, names=["lat", "lon"]).dropna(); d["kind"] = k; rows.append(d); print("   ", k, len(d))
+    if not rows: raise IOError("OpenStreetMap didn't answer")
+    return pd.concat(rows, ignore_index=True)
 @source("Public schools")
 def schools():
     u, b = first([f"https://nces.ed.gov/programs/edge/data/EDGE_GEOCODE_PUBLICSCH_{y % 100}{(y + 1) % 100}.zip" for y in range(pd.Timestamp.now().year, 2021, -1)], days=300); z = zipfile.ZipFile(io.BytesIO(b)); n = [i for i in z.namelist() if re.search(r"\.(xlsx|csv|txt)$", i, re.I)]; n = max(n, key=lambda i: z.getinfo(i).file_size)
-    d = pd.read_excel(io.BytesIO(z.read(n))) if n.lower().endswith("xlsx") else csv(z.read(n), sep=None, engine="python"); return d[["LAT", "LON"]].dropna()
+    d = pd.read_excel(io.BytesIO(z.read(n))) if n.lower().endswith("xlsx") else pd.read_csv(io.BytesIO(z.read(n)), sep=None, engine="python", encoding="latin-1"); return d[["LAT", "LON"]].dropna()
 @source("Jobs and pay by county (BLS)")
 def jobs():
     y = pd.Timestamp.now().year

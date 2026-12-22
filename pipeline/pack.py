@@ -8,5 +8,5 @@ def put(name, d, f32=True):
         if d[c].dtype == "float64": d[c] = d[c].astype("float32")
         elif d[c].dtype == object: d[c] = d[c].astype(str)
     d.columns = [str(c) for c in d.columns]; d.to_parquet(f"packed/{name}.parquet", compression="zstd"); print(name, os.path.getsize(f"packed/{name}.parquet") // 1000, "KB")
-for n in ("zhvi_zip", "zhvi_county", "zhvi_beds", "zori_zip", "market", "zillow_forecast", "population", "population_old", "acs", "zcta", "business", "schools", "jobs", "hazard", "mortgage"): put(n, getattr(S, n)())
+for n in ("zhvi_zip", "zhvi_county", "zhvi_beds", "zori_zip", "market", "zillow_forecast", "population", "population_old", "acs", "zcta", "business", "places", "schools", "jobs", "hazard", "mortgage"): put(n, getattr(S, n)())
 json.dump({"attrs": meta, "status": S.status, "acs": S.ACSY}, open("packed/meta.json", "w"), indent=1, default=str)
