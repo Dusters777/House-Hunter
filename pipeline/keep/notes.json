@@ -1,0 +1,58 @@
+{
+ "population": {
+  "mark": "3d9eb2a64ba46168d6fb1e2194b08df1",
+  "saved": "2026-12-22",
+  "attrs": {
+   "year": 2025
+  }
+ },
+ "jobs": {
+  "mark": "3f1809a61bf0663b3280e3a67447c778",
+  "saved": "2026-12-22",
+  "attrs": {
+   "when": "2026 Q2"
+  }
+ },
+ "market": {
+  "mark": "835e7c55fd1a8e9af2252d5ef38f12ef",
+  "saved": "2026-12-22",
+  "attrs": {}
+ },
+ "hazard": {
+  "mark": "753458796ecab30d53a58c8e10210f3b",
+  "saved": "2026-12-22",
+  "attrs": {
+   "service": "National_Risk_Index_Counties"
+  }
+ },
+ "business": {
+  "mark": "73588eb27218fe1624399215e35815e2",
+  "saved": "2026-12-22",
+  "attrs": {}
+ },
+ "schools": {
+  "mark": "3b4229b446dff14a9e7c6fb731a37640",
+  "saved": "2026-12-22",
+  "attrs": {}
+ },
+ "places": {
+  "mark": "fc69e61e6efa9974b61b06c6f043446e",
+  "saved": "2026-12-22",
+  "attrs": {}
+ },
+ "colleges": {
+  "mark": "78583407cb0f919117cae22c944f1130",
+  "saved": "2026-12-22",
+  "attrs": {}
+ },
+ "population_old": {
+  "mark": "7a4f28f1155a4348c95ebc58a7a95050",
+  "saved": "2026-12-22",
+  "attrs": {}
+ },
+ "mortgage": {
+  "mark": "12f81b7c9290b69bfbbc1e92d6c6946e",
+  "saved": "2026-12-22",
+  "attrs": {}
+ }
+}
