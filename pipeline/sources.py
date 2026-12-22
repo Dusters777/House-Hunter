@@ -84,7 +84,7 @@ def zcta(): u, b = first([f"{C}/geo/docs/maps-data/data/gazetteer/{y}_Gazetteer/
 @source("Census business counts by ZIP")
 def business():
     u, b = first([f"{C}/programs-surveys/cbp/datasets/{y}/zbp{y % 100}detail.zip" for y in range(pd.Timestamp.now().year, 2020, -1)], days=200); d = csv(unzip(b), dtype={"zip": str, "naics": str}, encoding="latin-1"); d.columns = [c.lower() for c in d.columns]; d["zip"] = d.zip.str.zfill(5); d["naics"] = d.naics.str.strip().str.strip("/-"); return d[d.naics.str.len() == 6]
-OSM = {"golf": '["leisure"="golf_course"]', "mall": '["shop"="mall"]', "college": '["amenity"~"^(college|university)$"]', "hospital": '["amenity"="hospital"]', "park": '["leisure"="park"]["name"]'}
+OSM = {"golf": '["leisure"="golf_course"]', "mall": '["shop"="mall"]', "hospital": '["amenity"="hospital"]', "park": '["leisure"="park"]["name"]'}
 @source("Places nearby (OpenStreetMap)")
 def places():
     """Where golf courses, malls, colleges, hospitals and named parks are. Asked for once every couple of months, to go easy on the volunteers' servers."""
@@ -92,22 +92,29 @@ def places():
     for k, q in OSM.items():
         f = CACHE / f"osm_{k}.csv"
         if not (f.exists() and time.time() - f.stat().st_mtime < 60 * 86400):
-            body = f'[out:csv(::lat,::lon;false)][timeout:600][maxsize:1073741824];area["ISO3166-1"="US"][admin_level=2]->.us;nwr{q}(area.us);out center qt;'
-            for host in ("https://overpass-api.de/api/interpreter", "https://overpass.private.coffee/api/interpreter"):
+            body = "[out:csv(::lat,::lon;false)][timeout:300][maxsize:536870912];(" + "".join(f"nwr{q}({b});" for b in ("24.3,-125,49.5,-66.8", "18.8,-160.5,22.4,-154.7", "54.5,-170,71.5,-130")) + ");out center qt;"
+            for host in ("https://overpass-api.de/api/interpreter", "https://overpass.private.coffee/api/interpreter", "https://overpass-api.de/api/interpreter"):
                 try:
                     r = requests.post(host, data={"data": body}, headers=UA, timeout=700)
-                    if r.status_code == 200 and r.text.count("\n") > 1000: f.write_text(r.text); break
-                    print("   ", k, host, r.status_code, r.text[:120].replace("\n", " "))
+                    if r.status_code == 200 and "<" not in r.text[:300] and r.text.count("\n") > 1000: f.write_text(r.text); break
+                    print("   ", k, host, r.status_code, re.sub(r"<[^>]+>|\s+", " ", r.text)[-260:])
                 except requests.RequestException as e: print("   ", k, host, repr(e)[:120])
                 time.sleep(20)
             time.sleep(8)
         if f.exists(): d = pd.read_csv(f, sep="\t", header=None, names=["lat", "lon"]).dropna(); d["kind"] = k; rows.append(d); print("   ", k, len(d))
     if not rows: raise IOError("OpenStreetMap didn't answer")
     return pd.concat(rows, ignore_index=True)
+def edge(kind):                                                            # school locations from the National Center for Education Statistics
+    u, b = first([f"https://nces.ed.gov/programs/edge/data/EDGE_GEOCODE_{kind}_{y % 100}{(y + 1) % 100}.zip" for y in range(pd.Timestamp.now().year, 2021, -1)], days=300); z = zipfile.ZipFile(io.BytesIO(b)); names = [i for i in z.namelist() if re.search(r"\.(xlsx|csv|txt)$", i, re.I)]; print("    ", u[-40:], z.namelist()[:12])
+    for n in sorted(names, key=lambda i: -z.getinfo(i).file_size):
+        d = pd.read_excel(io.BytesIO(z.read(n))) if n.lower().endswith("xlsx") else pd.read_csv(io.BytesIO(z.read(n)), sep="|" if b"|" in z.read(n)[:400] else ("\t" if b"\t" in z.read(n)[:400] else ","), encoding="latin-1", low_memory=False); la, lo = ([c for c in d.columns if str(c).upper().startswith(k)] for k in ("LAT", "LON"))
+        if la and lo: return d[[la[0], lo[0]]].set_axis(["LAT", "LON"], axis=1).apply(pd.to_numeric, errors="coerce").dropna()
+        print("      no location in", n, list(d.columns)[:20])
+    raise IOError("no file with locations")
 @source("Public schools")
-def schools():
-    u, b = first([f"https://nces.ed.gov/programs/edge/data/EDGE_GEOCODE_PUBLICSCH_{y % 100}{(y + 1) % 100}.zip" for y in range(pd.Timestamp.now().year, 2021, -1)], days=300); z = zipfile.ZipFile(io.BytesIO(b)); n = [i for i in z.namelist() if re.search(r"\.(xlsx|csv|txt)$", i, re.I)]; n = max(n, key=lambda i: z.getinfo(i).file_size)
-    d = pd.read_excel(io.BytesIO(z.read(n))) if n.lower().endswith("xlsx") else pd.read_csv(io.BytesIO(z.read(n)), sep=None, engine="python", encoding="latin-1"); return d[["LAT", "LON"]].dropna()
+def schools(): return edge("PUBLICSCH")
+@source("Colleges")
+def colleges(): return edge("POSTSECONDARYSCH")
 @source("Jobs and pay by county (BLS)")
 def jobs():
     y = pd.Timestamp.now().year
