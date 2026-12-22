@@ -1,0 +1,26 @@
+name: Update the data
+on:
+  schedule:
+    - cron: "23 14 * * 4"        # Thursdays. Zillow updates mid-month, loan rates come out weekly
+  workflow_dispatch:
+permissions:
+  contents: write
+concurrency: { group: data, cancel-in-progress: false }
+jobs:
+  update:
+    runs-on: ubuntu-latest
+    timeout-minutes: 75
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with: { python-version: "3.12" }
+      - run: pip install -q requests pandas numpy scipy pyarrow openpyxl pyshp
+      - run: cd pipeline && python build.py
+      - name: Publish what changed
+        run: |
+          git config user.name "House Hunter data job"
+          git config user.email "actions@users.noreply.github.com"
+          git add docs/data pipeline/keep
+          git diff --cached --quiet && { echo "Nothing new this week"; exit 0; }
+          git commit -q -m "Data update $(date -u +%F)"
+          for i in 1 2 3; do git push && exit 0; git pull --rebase -q; done; exit 1

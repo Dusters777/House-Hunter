@@ -1,0 +1,7 @@
+import { build } from "esbuild"; import { readFileSync, writeFileSync, copyFileSync, mkdirSync } from "node:fs"; import { createHash } from "node:crypto";
+mkdirSync("docs/fonts", { recursive: true }); mkdirSync("docs/geo", { recursive: true });
+await build({ entryPoints: ["src/app.js"], bundle: true, minify: true, format: "iife", target: "es2022", outfile: "docs/app.js", legalComments: "none" }); await build({ entryPoints: ["src/style.css"], bundle: false, minify: true, outfile: "docs/style.css" });
+const v = createHash("md5").update(readFileSync("docs/app.js")).update(readFileSync("docs/style.css")).digest("hex").slice(0, 8); writeFileSync("docs/index.html", readFileSync("src/index.html", "utf8").replaceAll("%%V%%", v)); copyFileSync("src/icon.svg", "docs/icon.svg");
+copyFileSync("node_modules/@fontsource-variable/national-park/files/national-park-latin-wght-normal.woff2", "docs/fonts/national-park.woff2"); copyFileSync("node_modules/@fontsource-variable/public-sans/files/public-sans-latin-wght-normal.woff2", "docs/fonts/public-sans.woff2");
+for (const f of ["states", "counties"]) copyFileSync(`node_modules/us-atlas/${f}-10m.json`, `docs/geo/${f}.json`);
+writeFileSync("docs/.nojekyll", ""); writeFileSync("index.html", '<!doctype html><meta charset="utf-8"><title>House Hunter</title><meta http-equiv="refresh" content="0; url=docs/"><link rel="canonical" href="docs/"><a href="docs/">Open House Hunter</a>\n'); console.log("built", v);

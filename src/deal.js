@@ -2,6 +2,7 @@
 export const DEFAULTS = { down: 25, rate: null, years: 30, closing: 3, repairs: 0, vacancy: 7, manage: 8, upkeep: 1, landlordIns: 20, investorAdd: 0.75, minCash: 0 };
 export const clamp = (x, a, b) => Math.min(b, Math.max(a, x));
 export const ok = (x) => typeof x === "number" && isFinite(x);
+const MIN_UPKEEP = 1.1; // dollars a square foot each year, so cheap houses still get a roof
 const SIZE = { 1: 750, 2: 1100, 3: 1600, 4: 2300, 5: 3200 }, bedKey = (b) => clamp(Math.round(b || 3), 1, 5);
 export const monthlyPayment = (loan, ratePct, years) => { const r = ratePct / 1200, n = years * 12; return loan <= 0 ? 0 : r === 0 ? loan / n : (loan * r) / (1 - (1 + r) ** -n); };
 export const miles = (a, b) => { const R = 3959, r = Math.PI / 180, d1 = (b[0] - a[0]) * r, d2 = (b[1] - a[1]) * r, h = Math.sin(d1 / 2) ** 2 + Math.cos(a[0] * r) * Math.cos(b[0] * r) * Math.sin(d2 / 2) ** 2; return 2 * R * Math.asin(Math.sqrt(h)); };
@@ -32,7 +33,7 @@ export function rentFor(h, zip) { if (h.rentOwn) return h.rentOwn; if (!zip?.rb)
 export function worksheet(h, zip, set, x = {}) {
   const s = { ...DEFAULTS, ...set }, v = (key, d) => (ok(x[key]) ? x[key] : d), price = v("offer", h.price), rate = v("rate", s.rate), rent = v("rent", rentFor(h, zip)), taxRate = v("taxRate", zip?.t ?? 1.1), ref = zip?.vb?.[bedKey(h.beds) - 1] || price;
   const tax = v("tax", (price * taxRate) / 100), ins = v("ins", Math.round((zip?.i ?? 1500) * clamp(price / ref, 0.35, 4) ** 0.6 * (1 + s.landlordIns / 100) * (kind(h.type) === "condo" ? 0.5 : 1))), hoa = v("hoa", h.hoa || 0) * 12, down = v("down", s.down), repairs = v("repairs", s.repairs), vac = v("vacancy", s.vacancy), man = v("manage", s.manage), upk = v("upkeep", s.upkeep) * (kind(h.type) === "condo" ? 0.5 : 1);
-  if (!ok(price) || price <= 0) return null; const gross = (rent || 0) * 12, lost = (gross * vac) / 100, managing = ((gross - lost) * man) / 100, upkeep = (price * upk) / 100, costs = tax + ins + hoa + managing + upkeep, noi = gross - lost - costs, loan = price * (1 - down / 100), pay = monthlyPayment(loan, rate, s.years) * 12, cash = noi - pay, invested = price * (down / 100) + (price * s.closing) / 100 + repairs;
+  if (!ok(price) || price <= 0) return null; const gross = (rent || 0) * 12, lost = (gross * vac) / 100, managing = ((gross - lost) * man) / 100, upkeep = Math.max((price * upk) / 100, upk > 0 ? (h.sqft || SIZE[bedKey(h.beds)]) * MIN_UPKEEP * (kind(h.type) === "condo" ? 0.5 : 1) : 0), costs = tax + ins + hoa + managing + upkeep, noi = gross - lost - costs, loan = price * (1 - down / 100), pay = monthlyPayment(loan, rate, s.years) * 12, cash = noi - pay, invested = price * (down / 100) + (price * s.closing) / 100 + repairs;
   const perRent = (1 - vac / 100) * (1 - man / 100); return { price, rent, gross, lost, managing, upkeep, tax, taxRate, ins, hoa, costs, noi, loan, rate, down, pay, cash, month: cash / 12, invested, cap: (100 * noi) / price, coc: (100 * cash) / invested, cover: pay ? noi / pay : null, breakEven: (costs - managing + pay) / 12 / perRent, vac, man, upk, repairs, years: s.years };
 }
 /** The same deal if things go worse than planned. */
